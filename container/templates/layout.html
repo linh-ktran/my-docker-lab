@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Hello there!</title>
+    <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='css/main.css') }}">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Ubuntu:300">
+</head>
+<body>
+
+  <div class="main">
+    <img src="{{ url_for('static', filename='images/image.png') }}" alt="">
+    <div class="content">
+      {% block content %}{% endblock %}
+    </div>
+  </div>
+
+</body>
+</html>

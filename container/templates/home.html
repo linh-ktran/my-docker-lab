@@ -1,0 +1,15 @@
+{% extends "layout.html" %}
+
+{% block content %}
+<div id="message">
+  {{ message }}
+</div>
+<div id="info">
+  <table>
+    <tr>
+      <th>Pod/container/host that serviced this request:</th>
+      <td>{{ host_name }}</td>
+    </tr>
+  </table>
+</div>
+{% endblock %}
