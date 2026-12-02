@@ -1,0 +1,14 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+  - package-ecosystem: docker
+    directories: ["/01-container", "/02-compose", "/03-swarm"]
+    schedule:
+      interval: monthly
+  - package-ecosystem: pip
+    directories: ["/01-container", "/02-compose", "/03-swarm"]
+    schedule:
+      interval: monthly

@@ -1,0 +1,148 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE: linhktran/my-docker-lab
+
+jobs:
+  image:
+    name: lint, build, scan (${{ matrix.lab }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - lab: 01-container
+            tag: container
+          - lab: 02-compose
+            tag: compose
+          - lab: 03-swarm
+            tag: swarm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Lint Dockerfile
+        uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
+        with:
+          dockerfile: ${{ matrix.lab }}/Dockerfile
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.lab }}
+          load: true
+          tags: ${{ env.IMAGE }}:ci-${{ matrix.tag }}
+          cache-from: type=gha,scope=${{ matrix.tag }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.tag }}
+
+      - name: Smoke test (container becomes healthy)
+        run: |
+          docker run -d --name smoke -p 8080:8080 "$IMAGE:ci-${{ matrix.tag }}"
+          for _ in $(seq 1 20); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' smoke)
+            [ "$status" = healthy ] && break
+            sleep 2
+          done
+          docker logs smoke
+          [ "$status" = healthy ]
+          curl -fsS http://localhost:8080/healthz
+
+      - name: Scan image for vulnerabilities
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE }}:ci-${{ matrix.tag }}
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+
+  compose:
+    name: integration test (02-compose)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: 02-compose
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker compose config --quiet
+      - run: docker compose up --build --detach --wait
+      - name: Counter increases across requests
+        run: |
+          curl -fsS http://localhost:5001/ | grep -o "<b>1</b>"
+          curl -fsS http://localhost:5001/ | grep -o "<b>2</b>"
+      - if: always()
+        run: docker compose logs && docker compose down --volumes
+
+  swarm:
+    name: integration test (03-swarm)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: 03-swarm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker swarm init --advertise-addr 127.0.0.1
+      - run: docker compose -f compose.yml build
+      - name: Deploy stack and wait for all replicas
+        run: docker stack deploy --detach=false --resolve-image never -c compose.yml counter
+      - name: Requests are load-balanced across replicas
+        run: |
+          for _ in $(seq 1 20); do
+            curl -fsS http://localhost:5001/ | grep -o "served by <b>[^<]*" || true
+          done | sort -u | tee hosts.txt
+          [ "$(wc -l < hosts.txt)" -gt 1 ]
+      - if: always()
+        run: docker stack ps counter --no-trunc && docker stack rm counter
+
+  publish:
+    name: push to Docker Hub (${{ matrix.lab }})
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [image, compose, swarm]
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        include:
+          - lab: 01-container
+            tag: container
+          - lab: 02-compose
+            tag: compose
+          - lab: 03-swarm
+            tag: swarm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: linhktran
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=${{ matrix.tag }}
+            type=sha,prefix=${{ matrix.tag }}-
+
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.lab }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.tag }}
