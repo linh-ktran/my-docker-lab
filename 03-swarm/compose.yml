@@ -1,0 +1,49 @@
+networks:
+  counter-net:
+    driver: overlay
+
+volumes:
+  counter-vol:
+
+services:
+  web-fe:
+    # `docker stack deploy` ignores `build`; it is here for `docker compose build`
+    build: .
+    image: linhktran/my-docker-lab:swarm
+    environment:
+      REDIS_HOST: redis
+    deploy:
+      replicas: 10
+      update_config:
+        parallelism: 2
+        delay: 10s
+        failure_action: rollback
+        order: start-first
+      restart_policy:
+        condition: on-failure
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 128M
+    ports:
+      - target: 8080
+        published: 5001
+    networks:
+      - counter-net
+
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    deploy:
+      replicas: 1
+      # A local volume lives on one node, so Redis must always run on that node
+      placement:
+        constraints:
+          - node.role == manager
+    volumes:
+      - type: volume
+        source: counter-vol
+        target: /data
+    networks:
+      - counter-net
+
