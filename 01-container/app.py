@@ -18,6 +18,12 @@ def home():
     return render_template("home.html", message=message, host_name=socket.gethostname())
 
 
+# Liveness endpoint used by the Docker HEALTHCHECK.
+@app.route("/healthz")
+def healthz():
+    return "ok"
+
+
 # Run the development server only when this file is executed directly.
 if __name__ == "__main__":
     # Convert the PORT environment variable from text into an integer.
