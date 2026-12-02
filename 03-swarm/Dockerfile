@@ -1,4 +1,4 @@
-FROM python:3.14-alpine
+FROM python:3.15-alpine
 
 LABEL org.opencontainers.image.title="my-docker-lab: swarm" \
       org.opencontainers.image.description="Flask + Redis counter showing the replica that served the request" \
