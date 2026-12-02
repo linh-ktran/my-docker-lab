@@ -1,0 +1,7 @@
+.dockerignore
+Dockerfile
+README.md
+compose.yaml
+**/__pycache__
+**/*.pyc
+.venv

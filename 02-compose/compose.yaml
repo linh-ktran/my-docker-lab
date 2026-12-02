@@ -1,0 +1,41 @@
+name: counter-app
+
+networks:
+  counter-net:
+
+volumes:
+  counter-vol:
+
+services:
+  web-fe:
+    build: .
+    image: linhktran/my-docker-lab:compose
+    environment:
+      REDIS_HOST: redis
+    ports:
+      - target: 8080
+        published: 5001
+    networks:
+      - counter-net
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  redis:
+    image: redis:8-alpine
+    # Append-only file, so the counter survives a restart
+    command: ["redis-server", "--appendonly", "yes"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    volumes:
+      - type: volume
+        source: counter-vol
+        target: /data
+    networks:
+      - counter-net
+    restart: unless-stopped
+

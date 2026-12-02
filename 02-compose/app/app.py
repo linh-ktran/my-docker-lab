@@ -1,9 +1,10 @@
+import os
 import time
 import redis
 from flask import Flask, render_template
 
 app = Flask(__name__)
-cache = redis.Redis(host='redis', port=6379)
+cache = redis.Redis(host=os.environ.get('REDIS_HOST', 'redis'), port=6379)
 
 def get_hit_count():
     retries = 5
@@ -21,5 +22,10 @@ def index():
     count = get_hit_count()
     return render_template('index.html', count=count)
 
+# Liveness only: must not touch Redis, or the count would grow on every probe.
+@app.route("/healthz")
+def healthz():
+    return "ok"
+
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=8080, debug=True)
+    app.run(host="0.0.0.0", port=8080)
