@@ -1,4 +1,4 @@
-FROM python:3.14-alpine
+FROM python:3.15-alpine
 
 LABEL org.opencontainers.image.title="my-docker-lab: container" \
       org.opencontainers.image.description="Flask app showing the container that served the request" \
